@@ -1,122 +1,107 @@
 # LLM Playground
 
-A lightweight Python CLI (and upcoming web UI) tool to estimate token counts and API costs for LLM prompts across OpenAI, Google Gemini, and Anthropic models before sending them to a provider.
+Estimate tokens and cost for a prompt before you call an LLM across OpenAI, Google Gemini, and Anthropic models.
+
+![FastAPI Swagger UI Demo](docs/fastapi.png)
+
+![Streamlit UI Demo](docs/streamlit.png)
 
 ## What It Does
 
-- Estimates input token counts from a prompt (with an optional `--exact` mode using `tiktoken`).
-- Calculates projected input and output costs in USD using real model pricing from `prices.json` (5 models each from OpenAI, Google Gemini, and Anthropic).
-- Lists all supported models and their per-1M token pricing directly from the CLI (`--list-models`), with a model selector dropdown planned for the UI.
+- **Token estimation:** Fast character-based heuristic (`~4 chars/token`) with an optional `--exact` / `"exact": true` mode using `tiktoken`.
+- **Cost calculation:** Projects input, output, and total USD costs using `prices.json` (15 models: 5 each from OpenAI, Google Gemini, and Anthropic).
+- **Cheapest model finder:** `cheapest_models()` ranks all supported models by total cost for your prompt.
+- **Three interfaces, one core:** Use it via the **CLI** (`playground.py`), **FastAPI** (`app.py`), or **Streamlit UI** (`ui.py`).
 
 ## Project Structure
 
 ```text
 LLM Playground/
-├── README.md          # Project overview, setup, demo, and usage instructions
+├── README.md          # Project overview, setup, design choices, and next steps
 ├── requirements.txt   # Python dependencies (installed via uv)
 ├── prices.json        # Model -> provider & input/output price per 1M tokens (USD)
-├── playground_core.py # Token and cost estimation logic (estimate_tokens, estimate_cost)
+├── playground_core.py # Shared core: estimate_tokens, estimate_cost, list_models, cheapest_models
 ├── playground.py      # CLI entry point
-├── app.py             # Streamlit web UI with model dropdown
+├── app.py             # FastAPI service (POST /estimate, GET /models, GET /cheapest)
+├── ui.py              # Streamlit web UI with model dropdown
+├── docs/
+│   ├── fastapi.png    # FastAPI Swagger UI screenshot
+│   └── streamlit.png  # Streamlit web UI screenshot
 └── tests/
-    └── test_core.py   # Pytest unit tests
+    ├── test_core.py   # Pytest unit tests for playground_core.py
+    └── test_api.py    # FastAPI TestClient endpoint tests
 ```
 
-## Demo
+## Run It
 
-List all available models:
+### 1. Install `uv` & Set Up Virtual Environment
 
-```bash
-python playground.py --list-models
-```
-
-Estimate cost for a prompt:
-
-```bash
-python playground.py "Explain attention mechanisms in transformers simply." --model gpt-4o-mini --out 500
-```
-
-Example output:
-
-```text
-Model:         gpt-4o-mini (OpenAI)
-Input tokens:  ~9 (estimated)
-Output tokens: 500
-Input cost:    $0.000001
-Output cost:   $0.000300
-Total cost:    $0.000301
-```
-
-## How to Run
-
-### Prerequisites
-
-- Python 3.10+
-- [uv](https://docs.astral.sh/uv/) (fast Python package and environment manager)
-
-### 1. Install `uv`
-
-**Windows (PowerShell):**
+**Install `uv` (Windows PowerShell):**
 
 ```powershell
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-**macOS / Linux:**
-
-```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
-
-### 2. Create and Activate the Virtual Environment
-
-Navigate into the `LLM Playground` folder and create `.venv`:
+**Create and activate `.venv` inside `LLM Playground`:**
 
 ```powershell
 cd "LLM Playground"
 uv venv
-```
-
-**Activate on Windows (PowerShell):**
-
-```powershell
 .\.venv\Scripts\Activate.ps1
 ```
 
 > If PowerShell blocks script execution, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` first, then activate again.
 
-**Activate on macOS / Linux:**
-
-```bash
-source .venv/bin/activate
-```
-
-### 3. Install Dependencies from `requirements.txt`
-
-Instead of installing packages one by one, install everything listed in `requirements.txt` with `uv`:
+**Install dependencies from `requirements.txt`:**
 
 ```powershell
 uv pip install -r requirements.txt
 ```
 
-### 4. Usage
+### 2. Run the CLI
 
 ```bash
-# List all supported models from prices.json
+# List all 15 supported models and their pricing
 python playground.py --list-models
 
 # Estimate tokens and cost
-python playground.py "your prompt" --model <MODEL_NAME> --out <OUTPUT_TOKENS>
+python playground.py "Summarise this text" --model gpt-4o-mini --out 300
 
 # Use --exact for exact tokenization via tiktoken
-python playground.py "your prompt" --model <MODEL_NAME> --out <OUTPUT_TOKENS> --exact
-
-# Launch the Streamlit web UI (with model dropdown)
-streamlit run app.py
+python playground.py "Summarise this text" --model gpt-4o-mini --out 300 --exact
 ```
 
-### 5. Running Tests
+### 3. Run the FastAPI Server
 
 ```bash
-pytest
+uvicorn app:app --reload      # Interactive API docs at http://127.0.0.1:8000/docs
 ```
+
+Available endpoints:
+- `GET /models` — List all supported models and pricing.
+- `POST /estimate` — Estimate tokens and cost for `{ "text", "model", "expected_output_tokens", "exact" }`.
+- `GET /cheapest` — Find the top N cheapest models for a prompt.
+
+### 4. Run the Streamlit UI
+
+```bash
+streamlit run ui.py
+```
+
+### 5. Run Tests
+
+```bash
+pytest -v
+```
+
+## Design Choices
+
+- **Prices live in `prices.json`** so model rates can be updated without changing Python code.
+- **CLI, FastAPI, and Streamlit UI share one core (`playground_core.py`)**, keeping token estimation and cost math consistent everywhere.
+- **Beginner-friendly, documented code** with `uv` + `requirements.txt` for fast, reproducible environments.
+
+## Next Steps
+
+- Streaming cost estimation and live API execution to compare estimated vs. actual tokens
+- Side-by-side model comparison view in the CLI and Streamlit UI
+- Additional providers and cached-token pricing support

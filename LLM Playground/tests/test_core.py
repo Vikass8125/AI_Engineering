@@ -12,7 +12,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from playground_core import estimate_cost, estimate_tokens, list_models, load_prices
+from playground_core import cheapest_models, estimate_cost, estimate_tokens, list_models, load_prices
 
 
 def test_load_prices_contains_15_models():
@@ -89,3 +89,19 @@ def test_estimate_cost_negative_tokens_raises_error():
     """Negative token counts are invalid and should raise a ValueError."""
     with pytest.raises(ValueError, match="non-negative"):
         estimate_cost(model="gpt-4o-mini", input_tokens=-10, output_tokens=100)
+
+
+def test_cheapest_models_returns_sorted_top_n():
+    """Verify cheapest_models() returns top N models sorted from lowest to highest cost."""
+    top_3 = cheapest_models("Explain transformers simply.", output_tokens=500, top_n=3)
+
+    assert len(top_3) == 3
+    # claude-haiku-5-5 ($0.10 in / $0.50 out) is the cheapest model in prices.json.
+    assert top_3[0]["model"] == "claude-haiku-5-5"
+    assert top_3[0]["total_cost"] <= top_3[1]["total_cost"] <= top_3[2]["total_cost"]
+
+
+def test_cheapest_models_invalid_top_n_raises_error():
+    """Requesting fewer than 1 model should raise a ValueError."""
+    with pytest.raises(ValueError, match="at least 1"):
+        cheapest_models("Hello", output_tokens=100, top_n=0)

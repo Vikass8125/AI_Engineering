@@ -157,3 +157,60 @@ def estimate_cost(
         "total_cost": total_cost,
     }
     return result
+
+
+def _get_total_cost(estimate: dict[str, Any]) -> float:
+    """Helper function used by cheapest_models() to sort estimates by total_cost."""
+    return estimate["total_cost"]
+
+
+def cheapest_models(
+    text: str,
+    output_tokens: int = 500,
+    top_n: int = 3,
+    exact: bool = False,
+    prices: dict[str, dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Find the most affordable models for a given prompt and output token count.
+
+    Args:
+        text: The input prompt text.
+        output_tokens: Expected number of output tokens (default: 500).
+        top_n: How many of the cheapest models to return (default: 3).
+        exact: Whether to use tiktoken for exact input token counting.
+        prices: Optional pre-loaded prices dictionary. If None, loads from prices.json.
+
+    Returns:
+        A list of cost-estimate dictionaries sorted from lowest to highest total_cost,
+        containing at most `top_n` items.
+
+    Raises:
+        ValueError: If `top_n` is less than 1 or `output_tokens` is negative.
+    """
+    if top_n < 1:
+        raise ValueError("top_n must be at least 1.")
+
+    if prices is None:
+        price_table = load_prices()
+    else:
+        price_table = prices
+
+    # Estimate input tokens once for the prompt.
+    input_tokens = estimate_tokens(text, exact=exact)
+
+    all_estimates = []
+    # Calculate the cost for every model in prices.json.
+    for model_name in price_table:
+        cost_info = estimate_cost(
+            model=model_name,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            prices=price_table,
+        )
+        all_estimates.append(cost_info)
+
+    # Sort from cheapest (lowest total_cost) to most expensive.
+    all_estimates.sort(key=_get_total_cost)
+
+    # Return only the top N cheapest models.
+    return all_estimates[:top_n]
